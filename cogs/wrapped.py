@@ -392,39 +392,39 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
 
         # 💬 Chat
-        chat_lines = [f"✉️ **{self._fmt_num(user_data.get('total_messages', 0))}** Nachrichten verschickt"]
+        chat_lines = [f"✉️ Nachrichten:\n**{self._fmt_num(user_data.get('total_messages', 0))}** verschickt"]
         if user_data.get('top_channel'):
             fav_channel_id, count = self._top_entry(user_data['top_channel'])
-            chat_lines.append(f"✍️ Lieblingskanal: <#{fav_channel_id}> · {self._fmt_num(count)} Nachrichten")
+            chat_lines.append(f"✍️ Lieblingskanal:\n<#{fav_channel_id}> · {self._fmt_num(count)} Nachrichten")
         if user_data.get('top_emojis'):
             fav_emoji_key, count = self._top_entry(user_data['top_emojis'])
-            chat_lines.append(f"❤️ Lieblings-Emoji: {self._format_emoji(fav_emoji_key)} · {self._fmt_num(count)}×")
+            chat_lines.append(f"❤️ Lieblings-Emoji:\n{self._format_emoji(fav_emoji_key)} · {self._fmt_num(count)}×")
         embed.add_field(name="💬 Chat", value=self._block(chat_lines), inline=False)
 
         # 🎙️ Voice
         minutes = user_data.get("voice_minutes", 0)
-        voice_lines = [f"⏱️ **{self._fmt_hours(minutes)}** Stunden im Talk ({self._fmt_num(minutes)} Min.)"]
+        voice_lines = [f"⏱️ Voice-Zeit:\n**{self._fmt_hours(minutes)}** Stunden im Talk ({self._fmt_num(minutes)} Min.)"]
         if user_data.get('top_voice_channel'):
             fav_v_channel_id, mins = self._top_entry(user_data['top_voice_channel'])
-            voice_lines.append(f"🔊 Lieblings-Talk: <#{fav_v_channel_id}> · {self._fmt_num(mins)} Min.")
+            voice_lines.append(f"🔊 Lieblings-Talk:\n<#{fav_v_channel_id}> · {self._fmt_num(mins)} Min.")
         embed.add_field(name="🎙️ Voice", value=self._block(voice_lines), inline=False)
 
         # 👥 Community (Best Buddy, Streak, Tickets)
         community_lines = []
         if user_data.get('interactions'):
             best_buddy_id, interaction_count = self._top_entry(user_data['interactions'])
-            community_lines.append(f"👥 Best Buddy: <@{best_buddy_id}> · {self._fmt_num(interaction_count)} Interaktionen")
+            community_lines.append(f"👥 Best Buddy:\n<@{best_buddy_id}> · {self._fmt_num(interaction_count)} Interaktionen")
 
         streak_data = self.bot.data.get_guild_data(interaction.guild.id, "streaks")
         user_streak = streak_data.get(str(interaction.user.id), {})
         current_streak = user_streak.get("current_streak", 0)
         if current_streak > 0:
             last_date = self._fmt_date(user_streak.get("last_message_date", ""))
-            community_lines.append(f"🔥 Aktuelle Streak: **{current_streak}** Tage (zuletzt am {last_date})")
+            community_lines.append(f"🔥 Aktuelle Streak:\n**{current_streak}** Tage (zuletzt am {last_date})")
 
         tickets_processed = user_data.get("tickets_processed", 0)
         if tickets_processed > 0:
-            community_lines.append(f"🎫 Support-Held: **{self._fmt_num(tickets_processed)}** Tickets bearbeitet")
+            community_lines.append(f"🎫 Support-Held:\n**{self._fmt_num(tickets_processed)}** Tickets bearbeitet")
 
         if community_lines:
             embed.add_field(name="🤝 Community", value=self._block(community_lines), inline=False)
@@ -476,8 +476,8 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         embed.add_field(
             name="📈 Gesamt",
             value=self._block([
-                f"✉️ **{self._fmt_num(server_stats.get('total_messages', 0))}** Nachrichten",
-                f"🎙️ **{self._fmt_hours(total_voice_minutes)}** Stunden im Talk"
+                f"✉️ Nachrichten:\n**{self._fmt_num(server_stats.get('total_messages', 0))}** insgesamt",
+                f"🎙️ Voice-Zeit:\n**{self._fmt_hours(total_voice_minutes)}** Stunden im Talk"
             ]),
             inline=False
         )
@@ -488,11 +488,11 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         if users_data:
             top_msg_user_id = max(users_data, key=lambda x: users_data[x].get('total_messages', 0))
             top_msg_count = users_data[top_msg_user_id].get('total_messages', 0)
-            top_lines.append(f"✍️ Schreibwütigster: <@{top_msg_user_id}> · {self._fmt_num(top_msg_count)} Nachrichten")
+            top_lines.append(f"✍️ Schreibwütigster:\n<@{top_msg_user_id}> · {self._fmt_num(top_msg_count)} Nachrichten")
 
             top_voice_user_id = max(users_data, key=lambda x: users_data[x].get('voice_minutes', 0))
             top_voice_mins = users_data[top_voice_user_id].get('voice_minutes', 0)
-            top_lines.append(f"🦜 Quasselstrippe: <@{top_voice_user_id}> · {self._fmt_hours(top_voice_mins)} Stunden")
+            top_lines.append(f"🦜 Quasselstrippe:\n<@{top_voice_user_id}> · {self._fmt_hours(top_voice_mins)} Stunden")
 
         # Längste Streak auf dem Server
         streak_data = self.bot.data.get_guild_data(interaction.guild.id, "streaks")
@@ -507,7 +507,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
                         longest_streak_user = user_id_str
 
             if longest_streak_user and longest_streak_count > 0:
-                top_lines.append(f"🔥 Längste Flamme: <@{longest_streak_user}> · **{longest_streak_count}** Tage Streak")
+                top_lines.append(f"🔥 Längste Flamme:\n<@{longest_streak_user}> · **{longest_streak_count}** Tage Streak")
 
         if top_lines:
             embed.add_field(name="🏆 Top-Mitglieder", value=self._block(top_lines), inline=False)
@@ -516,10 +516,10 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         highlight_lines = []
         if server_stats.get('active_channels'):
             top_channel_id, _ = self._top_entry(server_stats['active_channels'])
-            highlight_lines.append(f"#️⃣ Aktivster Kanal: <#{top_channel_id}>")
+            highlight_lines.append(f"#️⃣ Aktivster Kanal:\n<#{top_channel_id}>")
         if server_stats.get('top_emojis'):
             top_emoji_key, _ = self._top_entry(server_stats['top_emojis'])
-            highlight_lines.append(f"😍 Beliebtestes Emoji: {self._format_emoji(top_emoji_key)}")
+            highlight_lines.append(f"😍 Beliebtestes Emoji:\n{self._format_emoji(top_emoji_key)}")
 
         if highlight_lines:
             embed.add_field(name="⭐ Highlights", value=self._block(highlight_lines), inline=False)
