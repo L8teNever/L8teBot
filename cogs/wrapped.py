@@ -306,6 +306,44 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         u_data["tickets_processed"] = u_data.get("tickets_processed", 0) + 1
         self._save_live_data(guild_id, year, data)
 
+    # --- FORMAT HELPERS ---
+    @staticmethod
+    def _top_entry(counts: dict) -> tuple:
+        """Gibt (Schlüssel, Wert) des höchsten Eintrags zurück."""
+        key = max(counts, key=counts.get)
+        return key, counts[key]
+
+    @staticmethod
+    def _fmt_num(value) -> str:
+        """Zahl mit deutschem Tausenderpunkt (12345 -> 12.345)."""
+        try:
+            return f"{int(value):,}".replace(",", ".")
+        except (TypeError, ValueError):
+            return str(value)
+
+    @staticmethod
+    def _fmt_hours(minutes) -> str:
+        """Minuten als Stunden mit einer Nachkommastelle und deutschem Komma."""
+        hours = round((minutes or 0) / 60, 1)
+        return f"{hours:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    @staticmethod
+    def _fmt_date(value: str) -> str:
+        """ISO-Datum (2026-12-03) als 03.12.2026, sonst unverändert."""
+        try:
+            return datetime.date.fromisoformat(value).strftime("%d.%m.%Y")
+        except (TypeError, ValueError):
+            return value or "?"
+
+    def _format_emoji(self, emoji_key: str) -> str:
+        """Wandelt einen gespeicherten Emoji-Schlüssel in ein anzeigbares Emoji um."""
+        if emoji_key.startswith("custom:"):
+            emoji = self.bot.get_emoji(int(emoji_key.replace("custom:", "")))
+            return str(emoji) if emoji else "❓ (Emoji gelöscht)"
+        if emoji_key.startswith("unicode:"):
+            return emoji_key.replace("unicode:", "")
+        return "❓"
+
     # --- DISPLAY LOGIC (SNAPSHOT BASED) ---
 
     async def send_user_wrapped(self, interaction: discord.Interaction):
@@ -339,63 +377,53 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         if not user_data:
             return await interaction.response.send_message("Es liegen keine Daten für dich im aktuellen Snapshot vor.", ephemeral=True)
 
-        # Build Embed
-        embed = discord.Embed(title=f"🎉 Dein {year} Wrapped - {interaction.user.display_name}", color=discord.Color.gold())
+        # Build Embed – Werte thematisch in Blöcke gruppiert (Chat / Voice / Community)
+        embed = discord.Embed(
+            title=f"🎉 Dein Wrapped {year}",
+            description=f"Das war dein Jahr auf **{interaction.guild.name}**, {interaction.user.mention}!",
+            color=discord.Color.gold()
+        )
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
-        
-        embed.add_field(name="✉️ Nachrichten", value=f"**{user_data.get('total_messages', 0)}** verschickt", inline=True)
-        
-        minutes = user_data.get("voice_minutes", 0)
-        hours = round(minutes / 60, 1)
-        embed.add_field(name="🎙️ Voice-Zeit", value=f"**{hours}** Stunden ({minutes} Min.)", inline=True)
-        
+
+        # 💬 Chat
+        chat_lines = [f"✉️ **{self._fmt_num(user_data.get('total_messages', 0))}** Nachrichten verschickt"]
         if user_data.get('top_channel'):
-            fav_channel_id = max(user_data['top_channel'], key=user_data['top_channel'].get)
-            count = user_data['top_channel'][fav_channel_id]
-            embed.add_field(name="✍️ Lieblingskanal", value=f"<#{fav_channel_id}> ({count} Nachrichten)", inline=False)
-
-        if user_data.get('top_voice_channel'):
-             fav_v_channel_id = max(user_data['top_voice_channel'], key=user_data['top_voice_channel'].get)
-             mins = user_data['top_voice_channel'][fav_v_channel_id]
-             embed.add_field(name="🔊 Lieblings-Talk", value=f"<#{fav_v_channel_id}> ({mins} Min.)", inline=True)
-
+            fav_channel_id, count = self._top_entry(user_data['top_channel'])
+            chat_lines.append(f"✍️ Lieblingskanal: <#{fav_channel_id}> · {self._fmt_num(count)} Nachrichten")
         if user_data.get('top_emojis'):
-             fav_emoji_key = max(user_data['top_emojis'], key=user_data['top_emojis'].get)
-             count = user_data['top_emojis'][fav_emoji_key]
-             
-             # Emoji-String erstellen basierend auf Typ
-             if fav_emoji_key.startswith("custom:"):
-                 emoji_id = fav_emoji_key.replace("custom:", "")
-                 emoji = self.bot.get_emoji(int(emoji_id))
-                 emoji_str = str(emoji) if emoji else "❓ (Emoji gelöscht)"
-             elif fav_emoji_key.startswith("unicode:"):
-                 emoji_str = fav_emoji_key.replace("unicode:", "")
-             else:
-                 emoji_str = "❓"
-             
-             embed.add_field(name="❤️ Lieblings-Emoji", value=f"{emoji_str} ({count}x)", inline=True)
-        
-        # Best Buddy (meiste Interaktionen)
+            fav_emoji_key, count = self._top_entry(user_data['top_emojis'])
+            chat_lines.append(f"❤️ Lieblings-Emoji: {self._format_emoji(fav_emoji_key)} · {self._fmt_num(count)}×")
+        embed.add_field(name="💬 Chat", value="\n".join(chat_lines), inline=False)
+
+        # 🎙️ Voice
+        minutes = user_data.get("voice_minutes", 0)
+        voice_lines = [f"⏱️ **{self._fmt_hours(minutes)}** Stunden im Talk ({self._fmt_num(minutes)} Min.)"]
+        if user_data.get('top_voice_channel'):
+            fav_v_channel_id, mins = self._top_entry(user_data['top_voice_channel'])
+            voice_lines.append(f"🔊 Lieblings-Talk: <#{fav_v_channel_id}> · {self._fmt_num(mins)} Min.")
+        embed.add_field(name="🎙️ Voice", value="\n".join(voice_lines), inline=False)
+
+        # 👥 Community (Best Buddy, Streak, Tickets)
+        community_lines = []
         if user_data.get('interactions'):
-            best_buddy_id = max(user_data['interactions'], key=user_data['interactions'].get)
-            interaction_count = user_data['interactions'][best_buddy_id]
-            embed.add_field(name="👥 Best Buddy", value=f"<@{best_buddy_id}>\n({interaction_count} Interaktionen)", inline=True)
-        
-        # Streak-Information
+            best_buddy_id, interaction_count = self._top_entry(user_data['interactions'])
+            community_lines.append(f"👥 Best Buddy: <@{best_buddy_id}> · {self._fmt_num(interaction_count)} Interaktionen")
+
         streak_data = self.bot.data.get_guild_data(interaction.guild.id, "streaks")
         user_streak = streak_data.get(str(interaction.user.id), {})
         current_streak = user_streak.get("current_streak", 0)
-        
         if current_streak > 0:
-            last_date = user_streak.get("last_message_date", "")
-            embed.add_field(name="🔥 Aktuelle Streak", value=f"**{current_streak}** Tage\n(seit {last_date})", inline=True)
-        
-        # Support-Tickets (falls vorhanden)
+            last_date = self._fmt_date(user_streak.get("last_message_date", ""))
+            community_lines.append(f"🔥 Aktuelle Streak: **{current_streak}** Tage (zuletzt am {last_date})")
+
         tickets_processed = user_data.get("tickets_processed", 0)
         if tickets_processed > 0:
-            embed.add_field(name="🎫 Support-Held", value=f"**{tickets_processed}** Tickets bearbeitet", inline=True)
-        
-        embed.set_footer(text=f"L8teBot Jahresrückblick • Snapshot Stand: {data.get('snapshot_date', 'Unbekannt')}")
+            community_lines.append(f"🎫 Support-Held: **{self._fmt_num(tickets_processed)}** Tickets bearbeitet")
+
+        if community_lines:
+            embed.add_field(name="🤝 Community", value="\n".join(community_lines), inline=False)
+
+        embed.set_footer(text=f"L8teBot Jahresrückblick • Stand: {data.get('snapshot_date', 'Unbekannt')}")
         
         # Check if web links are enabled
         web_links_enabled = config.get("web_links_enabled", False)
@@ -429,50 +457,40 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         
         server_stats = data.get("server", {})
 
-        embed = discord.Embed(title=f"📊 {interaction.guild.name} {year} Wrapped", color=discord.Color.purple())
+        embed = discord.Embed(
+            title=f"📊 {interaction.guild.name} – Wrapped {year}",
+            description="So aktiv war der Server dieses Jahr:",
+            color=discord.Color.purple()
+        )
         if interaction.guild.icon:
             embed.set_thumbnail(url=interaction.guild.icon.url)
-        
-        embed.add_field(name="✉️ Gesamt-Nachrichten", value=f"**{server_stats.get('total_messages', 0)}**", inline=True)
-        
-        hours = round(server_stats.get("total_voice_minutes", 0) / 60, 1)
-        embed.add_field(name="🎙️ Gesamt-Voice-Zeit", value=f"**{hours}** Stunden", inline=True)
-        
-        embed.add_field(name="\u200b", value="\u200b", inline=False) 
 
+        # 📈 Gesamtzahlen
+        total_voice_minutes = server_stats.get("total_voice_minutes", 0)
+        embed.add_field(
+            name="📈 Gesamt",
+            value=(
+                f"✉️ **{self._fmt_num(server_stats.get('total_messages', 0))}** Nachrichten\n"
+                f"🎙️ **{self._fmt_hours(total_voice_minutes)}** Stunden im Talk"
+            ),
+            inline=False
+        )
+
+        # 🏆 Top-Mitglieder
+        top_lines = []
         users_data = data.get("users", {})
         if users_data:
             top_msg_user_id = max(users_data, key=lambda x: users_data[x].get('total_messages', 0))
             top_msg_count = users_data[top_msg_user_id].get('total_messages', 0)
-            embed.add_field(name="✍️ Schreibwütigster", value=f"<@{top_msg_user_id}>\n{top_msg_count} Nachrichten", inline=True)
+            top_lines.append(f"✍️ Schreibwütigster: <@{top_msg_user_id}> · {self._fmt_num(top_msg_count)} Nachrichten")
 
             top_voice_user_id = max(users_data, key=lambda x: users_data[x].get('voice_minutes', 0))
             top_voice_mins = users_data[top_voice_user_id].get('voice_minutes', 0)
-            embed.add_field(name="🦜 Quasselstrippe", value=f"<@{top_voice_user_id}>\n{round(top_voice_mins/60, 1)} Stunden", inline=True)
+            top_lines.append(f"🦜 Quasselstrippe: <@{top_voice_user_id}> · {self._fmt_hours(top_voice_mins)} Stunden")
 
-        if server_stats.get('active_channels'):
-            top_channel_id = max(server_stats['active_channels'], key=server_stats['active_channels'].get)
-            embed.add_field(name="#️⃣ Aktivster Kanal", value=f"<#{top_channel_id}>", inline=False)
-
-        if server_stats.get('top_emojis'):
-             top_emoji_key = max(server_stats['top_emojis'], key=server_stats['top_emojis'].get)
-             
-             # Emoji-String erstellen basierend auf Typ
-             if top_emoji_key.startswith("custom:"):
-                 emoji_id = top_emoji_key.replace("custom:", "")
-                 emoji = self.bot.get_emoji(int(emoji_id))
-                 emoji_str = str(emoji) if emoji else "❓ (Emoji gelöscht)"
-             elif top_emoji_key.startswith("unicode:"):
-                 emoji_str = top_emoji_key.replace("unicode:", "")
-             else:
-                 emoji_str = "❓"
-             
-             embed.add_field(name="😍 Beliebtestes Emoji", value=f"{emoji_str}", inline=True)
-        
         # Längste Streak auf dem Server
         streak_data = self.bot.data.get_guild_data(interaction.guild.id, "streaks")
         if streak_data:
-            # Finde User mit längster Streak
             longest_streak_user = None
             longest_streak_count = 0
             for user_id_str, user_streak in streak_data.items():
@@ -481,11 +499,26 @@ class WrappedCog(commands.Cog, name="Wrapped"):
                     if current > longest_streak_count:
                         longest_streak_count = current
                         longest_streak_user = user_id_str
-            
+
             if longest_streak_user and longest_streak_count > 0:
-                embed.add_field(name="🔥 Längste Flamme", value=f"<@{longest_streak_user}>\n**{longest_streak_count}** Tage Streak", inline=True)
-        
-        embed.set_footer(text=f"Snapshot Stand: {data.get('snapshot_date', 'Unbekannt')}")
+                top_lines.append(f"🔥 Längste Flamme: <@{longest_streak_user}> · **{longest_streak_count}** Tage Streak")
+
+        if top_lines:
+            embed.add_field(name="🏆 Top-Mitglieder", value="\n".join(top_lines), inline=False)
+
+        # ⭐ Highlights
+        highlight_lines = []
+        if server_stats.get('active_channels'):
+            top_channel_id, _ = self._top_entry(server_stats['active_channels'])
+            highlight_lines.append(f"#️⃣ Aktivster Kanal: <#{top_channel_id}>")
+        if server_stats.get('top_emojis'):
+            top_emoji_key, _ = self._top_entry(server_stats['top_emojis'])
+            highlight_lines.append(f"😍 Beliebtestes Emoji: {self._format_emoji(top_emoji_key)}")
+
+        if highlight_lines:
+            embed.add_field(name="⭐ Highlights", value="\n".join(highlight_lines), inline=False)
+
+        embed.set_footer(text=f"L8teBot Jahresrückblick • Stand: {data.get('snapshot_date', 'Unbekannt')}")
         await interaction.response.send_message(embed=embed)
 
     # --- Web API ---
