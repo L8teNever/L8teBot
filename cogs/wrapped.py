@@ -308,6 +308,12 @@ class WrappedCog(commands.Cog, name="Wrapped"):
 
     # --- FORMAT HELPERS ---
     @staticmethod
+    def _block(lines: list) -> str:
+        """Ein Embed-Block: Leerzeile zwischen den Einträgen und Abstand zum nächsten Block.
+        (Discord entfernt Leerzeilen am Ende, daher das unsichtbare Zeichen.)"""
+        return "\n\n".join(lines) + "\n\u200b"
+
+    @staticmethod
     def _top_entry(counts: dict) -> tuple:
         """Gibt (Schlüssel, Wert) des höchsten Eintrags zurück."""
         key = max(counts, key=counts.get)
@@ -380,7 +386,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         # Build Embed – Werte thematisch in Blöcke gruppiert (Chat / Voice / Community)
         embed = discord.Embed(
             title=f"🎉 Dein Wrapped {year}",
-            description=f"Das war dein Jahr auf **{interaction.guild.name}**, {interaction.user.mention}!",
+            description=f"Das war dein Jahr auf **{interaction.guild.name}**, {interaction.user.mention}!\n\u200b",
             color=discord.Color.gold()
         )
         embed.set_thumbnail(url=interaction.user.display_avatar.url)
@@ -393,7 +399,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         if user_data.get('top_emojis'):
             fav_emoji_key, count = self._top_entry(user_data['top_emojis'])
             chat_lines.append(f"❤️ Lieblings-Emoji: {self._format_emoji(fav_emoji_key)} · {self._fmt_num(count)}×")
-        embed.add_field(name="💬 Chat", value="\n".join(chat_lines), inline=False)
+        embed.add_field(name="💬 Chat", value=self._block(chat_lines), inline=False)
 
         # 🎙️ Voice
         minutes = user_data.get("voice_minutes", 0)
@@ -401,7 +407,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         if user_data.get('top_voice_channel'):
             fav_v_channel_id, mins = self._top_entry(user_data['top_voice_channel'])
             voice_lines.append(f"🔊 Lieblings-Talk: <#{fav_v_channel_id}> · {self._fmt_num(mins)} Min.")
-        embed.add_field(name="🎙️ Voice", value="\n".join(voice_lines), inline=False)
+        embed.add_field(name="🎙️ Voice", value=self._block(voice_lines), inline=False)
 
         # 👥 Community (Best Buddy, Streak, Tickets)
         community_lines = []
@@ -421,7 +427,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
             community_lines.append(f"🎫 Support-Held: **{self._fmt_num(tickets_processed)}** Tickets bearbeitet")
 
         if community_lines:
-            embed.add_field(name="🤝 Community", value="\n".join(community_lines), inline=False)
+            embed.add_field(name="🤝 Community", value=self._block(community_lines), inline=False)
 
         embed.set_footer(text=f"L8teBot Jahresrückblick • Stand: {data.get('snapshot_date', 'Unbekannt')}")
         
@@ -459,7 +465,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
 
         embed = discord.Embed(
             title=f"📊 {interaction.guild.name} – Wrapped {year}",
-            description="So aktiv war der Server dieses Jahr:",
+            description="So aktiv war der Server dieses Jahr:\n\u200b",
             color=discord.Color.purple()
         )
         if interaction.guild.icon:
@@ -469,10 +475,10 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         total_voice_minutes = server_stats.get("total_voice_minutes", 0)
         embed.add_field(
             name="📈 Gesamt",
-            value=(
-                f"✉️ **{self._fmt_num(server_stats.get('total_messages', 0))}** Nachrichten\n"
+            value=self._block([
+                f"✉️ **{self._fmt_num(server_stats.get('total_messages', 0))}** Nachrichten",
                 f"🎙️ **{self._fmt_hours(total_voice_minutes)}** Stunden im Talk"
-            ),
+            ]),
             inline=False
         )
 
@@ -504,7 +510,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
                 top_lines.append(f"🔥 Längste Flamme: <@{longest_streak_user}> · **{longest_streak_count}** Tage Streak")
 
         if top_lines:
-            embed.add_field(name="🏆 Top-Mitglieder", value="\n".join(top_lines), inline=False)
+            embed.add_field(name="🏆 Top-Mitglieder", value=self._block(top_lines), inline=False)
 
         # ⭐ Highlights
         highlight_lines = []
@@ -516,7 +522,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
             highlight_lines.append(f"😍 Beliebtestes Emoji: {self._format_emoji(top_emoji_key)}")
 
         if highlight_lines:
-            embed.add_field(name="⭐ Highlights", value="\n".join(highlight_lines), inline=False)
+            embed.add_field(name="⭐ Highlights", value=self._block(highlight_lines), inline=False)
 
         embed.set_footer(text=f"L8teBot Jahresrückblick • Stand: {data.get('snapshot_date', 'Unbekannt')}")
         await interaction.response.send_message(embed=embed)
