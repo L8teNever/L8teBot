@@ -488,11 +488,11 @@ class WrappedCog(commands.Cog, name="Wrapped"):
         if users_data:
             top_msg_user_id = max(users_data, key=lambda x: users_data[x].get('total_messages', 0))
             top_msg_count = users_data[top_msg_user_id].get('total_messages', 0)
-            top_lines.append(f"✍️ Schreibwütigster:\n• <@{top_msg_user_id}> · {self._fmt_num(top_msg_count)} Nachrichten")
+            top_lines.append(f"✍️ Am meisten geschrieben hat:\n• <@{top_msg_user_id}> · {self._fmt_num(top_msg_count)} Nachrichten")
 
             top_voice_user_id = max(users_data, key=lambda x: users_data[x].get('voice_minutes', 0))
             top_voice_mins = users_data[top_voice_user_id].get('voice_minutes', 0)
-            top_lines.append(f"🦜 Quasselstrippe:\n• <@{top_voice_user_id}> · {self._fmt_hours(top_voice_mins)} Stunden")
+            top_lines.append(f"🎙️ Am meisten im Talk war:\n• <@{top_voice_user_id}> · {self._fmt_hours(top_voice_mins)} Stunden")
 
         # Längste Streak auf dem Server
         streak_data = self.bot.data.get_guild_data(interaction.guild.id, "streaks")
@@ -507,7 +507,7 @@ class WrappedCog(commands.Cog, name="Wrapped"):
                         longest_streak_user = user_id_str
 
             if longest_streak_user and longest_streak_count > 0:
-                top_lines.append(f"🔥 Längste Flamme:\n• <@{longest_streak_user}> · **{longest_streak_count}** Tage Streak")
+                top_lines.append(f"🔥 Die längste Streak hat:\n• <@{longest_streak_user}> · **{longest_streak_count}** Tage Streak")
 
         if top_lines:
             embed.add_field(name="🏆 Top-Mitglieder", value=self._block(top_lines), inline=False)
